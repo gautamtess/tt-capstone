@@ -1,0 +1,10 @@
+flowchart LR
+  Event[Storage event trigger<br/>BlobCreated] --> Param[Pipeline parameter<br/>filename]
+  Param --> Copy[Copy Activity<br/>S3 JSON to ADLS CSV]
+  Copy -->|success dependency intended| Notebook[Databricks Notebook Activity]
+  Param -->|base parameter| Notebook
+  KV[Key Vault] -.-> S3LS[S3 Linked Service secrets]
+  KV -.-> DBXLS[Databricks token and SQL secret]
+  ADLS[ADLS Linked Service/datasets] --- Copy
+  DBXLS --- Notebook
+  SQL[Azure SQL Linked Service] --- CustomerCopy[Customer copy activity<br/>recurring role unclear]

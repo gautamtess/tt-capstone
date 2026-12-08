@@ -1,0 +1,21 @@
+flowchart LR
+  subgraph AWS[Amazon Web Services]
+    S3[Amazon S3<br/>order-item JSON]
+  end
+  subgraph AZ[Microsoft Azure]
+    ADF[Data Factory<br/>trigger and activities]
+    KV[Key Vault<br/>secret references]
+    LAKE[ADLS Gen2<br/>sales container]
+    DBX[Databricks<br/>Job Cluster and Spark]
+    SQL[Azure SQL Database<br/>reference and reporting]
+    MI[Access Connector<br/>managed identity]
+    UC[Unity Catalog<br/>credential and external location]
+  end
+  S3 -->|ADF copy as CSV| LAKE
+  LAKE -->|BlobCreated event| ADF
+  ADF -->|filename parameter| DBX
+  ADF -.->|linked-service secrets| KV
+  DBX -.->|Key Vault-backed scope| KV
+  MI --> UC -->|governed storage access| LAKE
+  DBX -->|JDBC read and write| SQL
+  ADF -->|customer load per notes| SQL

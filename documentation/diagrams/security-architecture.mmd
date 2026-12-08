@@ -1,0 +1,14 @@
+flowchart LR
+  subgraph Secrets[Azure Key Vault]
+    Token[&lt;DATABRICKS_ACCESS_TOKEN&gt;]
+    SqlPass[&lt;AZURE_SQL_PASSWORD&gt;]
+    AwsId[&lt;AWS_ACCESS_KEY_ID&gt;]
+    AwsSecret[&lt;AWS_SECRET_ACCESS_KEY&gt;]
+  end
+  ADF[ADF managed identity] -->|secret retrieval| Secrets
+  ADF -->|linked service| S3[Amazon S3]
+  ADF -->|token| DBX[Databricks job]
+  DBX -->|Key Vault-backed scope| SqlPass
+  DBX -->|JDBC credentials| SQL[Azure SQL]
+  MI[Access Connector identity] -->|Storage Blob Data Contributor| ADLS[ADLS Gen2]
+  DBX -->|Unity Catalog credential/location| ADLS

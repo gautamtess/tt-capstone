@@ -1,0 +1,8 @@
+flowchart TD
+  In[Incoming orders CSV in landing] --> D{Duplicate order_id?}
+  D -->|Yes| RejectD[Attempt move to discarded and exit]
+  D -->|No| S{Status invalid per SQL table?}
+  S -->|Yes| RejectS[Move to discarded and exit]
+  S -->|No| Accept[Move file to staging]
+  Accept --> Continue[Continue transformation]
+  RejectD -.-> Caveat[Duplicate branch destination is relative string discarded]

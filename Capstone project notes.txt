@@ -1,0 +1,311 @@
+Create Resource Group
+resource group: rg-gautamvn
+
+Create Storage Account
+storage account: stgautamvn (enable hierarchical namespace: true)
+
+Create Container
+container: sales
+
+Create directories
+landing
+staging
+discarded
+
+Create Databricks workspace
+workspace name: dbw-gautamvn-sales
+Managed Resource Group name: rg-managed-gautamvn
+pricing tier: Trial (Premium - 14-Days Free DBUs)
+Workspace type: Hybrid (Requires access to compute and storage in your Azure account. Supports custom compute.)
+
+Create Azure Data Factory
+name: df-gautamvn-sales
+
+---------
+
+Create Databricks Access Token
+Databricks > settings > user > developer > access token
+access token: ****
+new access token: ****
+
+Create Key Vault
+Key vault name: kv-gautamvn-sales
+
+Create a secret inside the key vault
+name: databricks-access-token
+
+Create Linked Service for Azure Key Vault
+name: ls_AzureKeyVault1
+
+Create Linked Service for ADLS Gen2
+name: ls_AzureDataLakeStorage1
+
+Create Linked Service for Databricks
+name: ls_AzureDatabricks1 
+select cluster: New Job Cluster
+access token: use the secret from key vault
+Azure Key Vault: (Create policy for our data factory resource in Key Vault Access Policies. Only then the secrets from key vault will fetch here)
+Cluster version: 13.3 LTS (includes Apache Spark 3.4.1, Scala 2.12)
+Cluster node type: Standard_F4
+Python version: 3
+
+---------
+
+Create Azure SQL Database resource
+SQL Database (Free offer applied You get 100,000 vCore seconds, 32 GB of data, and 32 GB of backup storage free per month for the lifetime of your subscription.)
+Database name: free-sql-db-gautamvn
+
+Create SQL Database Server
+Server name: sql-server-gautamvn
+Authentication method: Use SQL Login
+Server admin login: sql-user-gvn
+password: ****
+
+Create a secret for sql server password inside key vault
+name: sql-password
+
+Add your client IPv4 in Firewall rules
+SQL Server > Networking > Enable "Selected networks" in "Public network access"
+Enable "Allow Azure services and resources to access this server"
+
+Create table valid_order_status in Query Editor
+> CREATE TABLE valid_order_status (status_name VARCHAR(50))
+> INSERT INTO valid_order_status VALUES 
+('ON_HOLD'),
+('PAYMENT_REVIEW'),
+('PROCESSING'),
+('CLOSED'),
+('SUSPECTED_FRAUD'),
+('COMPLETE'),
+('PENDING'),
+('CANCELED'),
+('PENDING_PAYMENT')
+> select * from valid_order_status
+
+---------
+
+Create Compute (All purpose Cluster/Interactive Cluster)
+Databricks Runtime: 18 LTS (Scala 2.13, Spark 4.1.0)
+Machine Learning: Disabled
+Photon Acceleration: Disabled
+Single Node: Enable
+Preferred node type: Standard_D4ds_v4 (16 GB Memory, 4 Cores)
+Price: 0.75 DBU/h
+
+Create new notebook
+name: sales-project
+
+Create connection to cloud object storage (ADLS Gen2 storage account) using mount points/external locations
+	Create Access Connector (user permission - storage blob data contributor)
+	name: sales-access-connector
+
+	Grant blob data contributor permissions to access connector on storage account
+	Storage Account > IAM > Add role assignment > storage blob data contributor > Select access connector
+	
+	Create Storage Credential
+	name: st-credential-sales
+	access connector ID: get from the created access connector
+	
+	Create External Location path (abfss://<container-name>@<storage-account>.dfs.core.windows.net/<director-name>)
+	name: ext-loc-sales
+	URL: abfss://sales@stgautamvn.dfs.core.windows.net/
+	storage credential: Select storage credential created
+
+
+Create a secret scope to connect to azure key vault for sql password
+Scope Name: salesprojectscope
+Manage Principal: All workspace users
+DNS Name: Vault URI from key vault properties
+Resource ID: Resource ID from key vault properties
+
+---------
+
+Create pipeline in ADF
+name: pipeline1
+
+Create Databricks Notebook activity
+notebook: Notebook1
+Databricks linked service: pass created linked service
+notebook path: browse and pass notebook
+
+Add new trigger
+name: trigger1
+Type: Storage event
+storage account name: stgautamvn
+container name: sales
+Blob path begins with: landing
+Blob path ends with: orders.csv
+Event: Blob created
+
+On publish getting error for trigger.
+Error: Register Azure Event Grid resource provider to your subscription before creating an event trigger.
+
+Registered Azure EventGrid resource provider in Resource Managers > Subscriptions > Settings > Resource Providers
+
+Upload orders.csv in landing directory.
+
+
+---------
+
+Dynamic Filename:
+
+Create parameter in pipeline but do not pass value
+parameter name: filename
+value: keep empty
+
+Pass the pipeline parameter in Notebook activity
+Create new Base Parameter
+name: filename
+value: @pipeline().parameters.filename
+
+Edit trigger and Pass the parameter value in Trigger parameter
+parameter name: filename
+value: @triggerBody().filename
+
+Make changes in Databricks notebook
+filename = dbutils.widget.get("filename")
+filenameWithoutExtension = filename.split(".")[0]
+print(filename)
+
+SQL connection sometimes worked and sometimes did not
+
+---------
+
+Create bucket in AWS S3
+Bucket name: gautamvn-sales-bucket
+Block all public access: Disable
+
+Upload dataset in S3 bucket
+bucket name : gautamvn-sales-bucket
+folder : order-items
+filename : order_items.json
+
+Destination
+s3://gautamvn-sales-bucket/order-items/
+
+Create key for ADF to access this S3 bucket
+1. Create policy
+permissions: GetObject, GetObjectVersion, ListAllMyBuckets, ListBucket, GetBucketLocation
+resources: All resources
+policy name: adf-s3-policy
+
+2. Create IAM user
+username: adf-s3-user
+attach policy
+
+3. View user and Create access key
+Access key ID: ****
+Secret access key: ****
+
+---------
+
+Create a secret in key vault for access key id
+name: AWSAccessKeyId
+
+Create a secret in key vault for secret access key
+name: AWSSecretKey
+
+Add directory in ADLS storage
+Containers > sales > order_items
+
+
+
+Create a linked service for Amazon S3
+name: AmazonS31
+access key ID: use AWSAccessKeyId from key vault
+secret access key: use AWSSecretKey from key vault
+Test connection
+
+Create Source Dataset for S3 with JSON format
+name: Json1_ds
+Linked service: AmazonS31
+File path: gautamvn-sales-bucket/order-items/order-items.json
+Import schema: None
+Test connection and preview data
+
+Create Sink Dataset for ADLS Gen2 with CSV format
+name: DelimitedText1_ds
+Linked service: ls_AzureDataLakeStorage1
+File path: sales/order-items/
+First row as header: enabled
+Import schema: From connection/store
+Test connection and preview data
+
+
+Add Copy Activity in pipeline
+	source dataset: Json1_ds
+
+	sink dataset: DelimitedText1_ds
+	File extension: .csv
+
+	mapping: import schemas
+
+Connect Copy activity to Notebook activity
+
+---------
+
+--> Background activity <--
+In real world the data will be available in SQL DB
+
+Add directory in ADLS storage
+Containers > sales > customers > customers.csv
+
+Create table customers in SQL DB
+
+
+
+Create Source Dataset for ADLS Gen2 with CSV format
+name: DelimitedText1_dsnew
+Linked service: ls_AzureDataLakeStorage1
+File path: sales/customers/customers.csv
+Import schema: From connection/store
+Test connection and preview data
+
+Create linked service for sql db
+name: AzureSqlDatabase1_ls
+User name: sql-user-gvn
+password: from key vault
+
+Create Sink Dataset for SQL DB
+name: AzureSqlTable1_dsnew
+Linked service: AzureSqlDatabase1_ls
+Table name: dbo.customers
+
+Add Copy Activity in pipeline
+	source dataset: DelimitedText1_dsnew
+
+	sink dataset: AzureSqlTable1_dsnew
+	write behaviour: upsert
+
+	mapping: import schemas and map correct columns
+
+Connect Copy activity to Notebook activity
+
+---------
+
+Write code in Databricks notebook
+
+Problem statement- how many orders are placed by each customer and how much amount is spent by each
+
+orders_new.csv 		in ADLS Gen2 container 	sales/landing/
+order_items.json 	in AWS S3 bucket 	gautamvn-sales-bucket/order-items/
+customers table		in Azure SQL DB		dbo.customers
+
+
+implicit join
+SELECT 
+customers.customer_id, 
+customers.customer_fname, 
+customers.customer_lname, 
+customers.customer_state, 
+COUNT(orders.order_id) AS num_orders_placed,
+ROUND(SUM(order_items.order_item_subtotal), 3) AS total_amount
+FROM customers, orders, order_items
+WHERE customers.customer_id = orders.customer_id AND orders.order_id = order_items.order_item_order_id
+GROUP BY customers.customer_id, customers.customer_fname, customers.customer_lname, customers.customer_state
+ORDER BY total_amount DESC
+
+
+Write the result to SQL DB
+resultDf.write.jdbc(url = connectionUrl, table = 'dbo.sales_reporting', properties = connectionProperties, mode = 'overwrite')
+

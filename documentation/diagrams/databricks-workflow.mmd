@@ -1,0 +1,13 @@
+flowchart TD
+  ReadO[Read landing orders CSV] --> Dup{Unique order IDs?}
+  Dup -->|No| Quarantine[Attempt discard and exit]
+  Dup -->|Yes| ReadS[Read valid statuses by JDBC]
+  ReadS --> Status{All statuses allowed?}
+  Status -->|No| Quarantine
+  Status -->|Yes| Move[Move orders to staging]
+  Move --> Items[Read order_items CSV from ADLS]
+  Move --> Customers[Read dbo.customers by JDBC]
+  Items --> Join[Join customers, orders and items]
+  Customers --> Join
+  Join --> Aggregate[Group by customer<br/>COUNT order_id; SUM subtotal]
+  Aggregate --> Write[Overwrite dbo.sales_reporting by JDBC]

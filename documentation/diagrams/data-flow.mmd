@@ -1,0 +1,11 @@
+flowchart LR
+  Orders[Orders CSV<br/>sales/landing/file] --> Event[BlobCreated event]
+  Event --> Trigger[ADF storage event trigger]
+  Trigger --> Copy[Copy S3 order-item JSON<br/>to ADLS CSV]
+  Copy --> DBX[Databricks notebook<br/>filename parameter]
+  Status[(SQL valid_order_status)] --> DBX
+  Customers[(SQL dbo.customers)] --> DBX
+  Items[ADLS order_items CSV] --> DBX
+  DBX -->|accepted file| Staging[ADLS staging]
+  DBX -->|rejected file intended| Discarded[ADLS discarded]
+  DBX --> Report[(SQL dbo.sales_reporting)]
